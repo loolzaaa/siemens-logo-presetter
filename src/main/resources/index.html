@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <title>Title</title>
 </head>
-<body style="padding: 16px;">
+<body style="padding: 16px; margin: auto; width: 400px;">
 <div style="width: 400px; margin-bottom: 20px;">
     <fieldset>
         <legend>Scan Devices</legend>
@@ -77,7 +77,7 @@
     const setBtn = document.getElementById('setBtn')
 
     function scan() {
-        let customHost = prompt('Do you need to define customHost?')
+        let customHost = prompt('Do you need to define custom host?')
 
         let xhr = new XMLHttpRequest()
         xhr.open('GET', `/scan${customHost ? '?customHost=' + customHost : ''}`)
