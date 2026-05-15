@@ -1,0 +1,5 @@
+# Remove SHA1 and MD5 from disabled algorithms list of TLS pipeline
+jdk.tls.disabledAlgorithms=SSLv3, RC4, DES, DH keySize < 1024
+
+# Remove SHA1 and MD5 from constraints of chain certificate validator
+jdk.certpath.disabledAlgorithms=MD2, RSA keySize < 1024, DSA keySize < 1024
