@@ -89,7 +89,7 @@ public class PresetterHttpServer {
             } catch (IllegalArgumentException e) {
                 throw new BadRequestException(e.getMessage());
             }
-            List<Object> showDeviceDetails = logoPresetter.showDeviceDetails(ips.get(0));
+            List<Object> showDeviceDetails = logoPresetter.showDeviceDetails(ips.get(0), null);
             String firmware = (String) showDeviceDetails.get(0);
             BaseHardware.IPConfig ipConfig = (BaseHardware.IPConfig) showDeviceDetails.get(1);
             AccessControlSettings accessControlSettings = (AccessControlSettings) showDeviceDetails.get(2);
@@ -128,7 +128,7 @@ public class PresetterHttpServer {
             ipConfig.ip = setIps.get(0);
             ipConfig.mask = setMasks.get(0);
             ipConfig.gateway = setGateways.get(0);
-            logoPresetter.setDeviceProperties(ips.get(0), ipConfig);
+            logoPresetter.setDeviceProperties(ips.get(0), ipConfig, null);
         } else {
             throw new BadRequestException("You must specify current ip and all new network parameters for set command");
         }

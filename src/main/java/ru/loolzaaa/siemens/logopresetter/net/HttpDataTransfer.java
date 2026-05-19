@@ -1,6 +1,5 @@
 package ru.loolzaaa.siemens.logopresetter.net;
 
-import lombok.Getter;
 import org.apache.http.HttpEntity;
 import org.apache.http.HttpResponse;
 import org.apache.http.client.config.RequestConfig;
@@ -9,28 +8,36 @@ import org.apache.http.client.methods.HttpPost;
 import org.apache.http.client.methods.HttpUriRequest;
 import org.apache.http.conn.ssl.NoopHostnameVerifier;
 import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
+import org.apache.http.conn.ssl.TrustStrategy;
 import org.apache.http.entity.ByteArrayEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.apache.http.impl.client.HttpClients;
+import org.apache.http.ssl.SSLContexts;
 import org.apache.http.util.EntityUtils;
+import ru.loolzaaa.siemens.logopresetter.LogoPresetter;
 import ru.loolzaaa.siemens.logopresetter.config.DeviceType;
+import ru.loolzaaa.siemens.logopresetter.hardware.Hardware;
+import ru.loolzaaa.siemens.logopresetter.hardware.Unknown;
 import ru.loolzaaa.siemens.logopresetter.util.LogoMath;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
+import javax.net.ssl.TrustManagerFactory;
 import javax.net.ssl.X509TrustManager;
 import java.io.IOException;
+import java.io.InputStream;
 import java.security.GeneralSecurityException;
-import java.security.cert.X509Certificate;
-import java.util.HashMap;
-import java.util.Timer;
-import java.util.TimerTask;
-import java.util.UUID;
+import java.security.KeyStore;
+import java.security.KeyStoreException;
+import java.security.NoSuchAlgorithmException;
+import java.security.cert.CertificateException;
+import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.TimeUnit;
 
 public class HttpDataTransfer extends TcpDataTransfer {
+
     private static final int Auth_First = 0;
     private static final int Auth_Second = 1;
     private static final int Process = 2;
@@ -63,8 +70,15 @@ public class HttpDataTransfer extends TcpDataTransfer {
     public static DataTransfer openConnection(String ipAddress, int portNr) throws IOException {
         DataTransfer dt;
         try {
+            if (LogoPresetter.Config.debug) {
+                System.out.println("[DEBUG] Trying to connect to Https Data Transfer...");
+            }
             dt = new HttpDataTransfer(true, ipAddress, portNr);
         } catch (IOException e) {
+            if (LogoPresetter.Config.debug) {
+                System.out.printf("[DEBUG] Https Data Transfer exception: %s%n", e.getMessage());
+                System.out.println("[DEBUG] Trying to connect to Http Data Transfer...");
+            }
             dt = new HttpDataTransfer(false, ipAddress, portNr);
         }
         return dt;
@@ -90,27 +104,27 @@ public class HttpDataTransfer extends TcpDataTransfer {
     }
 
     private void clearLoginInfo() {
-        private_key1_1 = (long)(Math.random() * 4.294967296E9);
-        private_key1_2 = (long)(Math.random() * 4.294967296E9);
+        private_key1_1 = (long) (Math.random() * 4.294967296E9);
+        private_key1_2 = (long) (Math.random() * 4.294967296E9);
 
         int i;
-        for(i = 0; i < 4; ++i) {
-            bytesFromPrivateKey1[i] = (byte)((int)((private_key1_1 & (long)(-16777216 >> i * 8)) >> 24 - i * 8));
+        for (i = 0; i < 4; ++i) {
+            bytesFromPrivateKey1[i] = (byte) ((int) ((private_key1_1 & (long) (-16777216 >> i * 8)) >> 24 - i * 8));
         }
 
-        for(i = 0; i < 4; ++i) {
-            bytesFromPrivateKey1[i + 4] = (byte)((int)((private_key1_2 & (long)(-16777216 >> i * 8)) >> 24 - i * 8));
+        for (i = 0; i < 4; ++i) {
+            bytesFromPrivateKey1[i + 4] = (byte) ((int) ((private_key1_2 & (long) (-16777216 >> i * 8)) >> 24 - i * 8));
         }
 
-        private_key2_1 = (long)(Math.random() * 4.294967296E9);
-        private_key2_2 = (long)(Math.random() * 4.294967296E9);
+        private_key2_1 = (long) (Math.random() * 4.294967296E9);
+        private_key2_2 = (long) (Math.random() * 4.294967296E9);
 
-        for(i = 0; i < 4; ++i) {
-            bytesFromPrivateKey2[i] = (byte)((int)((private_key2_1 & (long)(-16777216 >> i * 8)) >> 24 - i * 8));
+        for (i = 0; i < 4; ++i) {
+            bytesFromPrivateKey2[i] = (byte) ((int) ((private_key2_1 & (long) (-16777216 >> i * 8)) >> 24 - i * 8));
         }
 
-        for(i = 0; i < 4; ++i) {
-            bytesFromPrivateKey2[i + 4] = (byte)((int)((private_key2_2 & (long)(-16777216 >> i * 8)) >> 24 - i * 8));
+        for (i = 0; i < 4; ++i) {
+            bytesFromPrivateKey2[i + 4] = (byte) ((int) ((private_key2_2 & (long) (-16777216 >> i * 8)) >> 24 - i * 8));
         }
 
         server_key = 0L;
@@ -123,12 +137,12 @@ public class HttpDataTransfer extends TcpDataTransfer {
         return isHttps ? "https://" : "http://";
     }
 
-    private String jointUrlPath(String ipAdress, int port, int processType) {
+    private String jointUrlPath(String ipAddress, int port, int processType) {
         StringBuilder sb = new StringBuilder();
         if (processType != Auth_First && processType != Auth_Second) {
-            sb.append(getURLPrefix()).append(ipAdress).append(":").append(port).append("/RPC");
+            sb.append(getURLPrefix()).append(ipAddress).append(":").append(port).append("/RPC");
         } else {
-            sb.append(getURLPrefix()).append(ipAdress).append(":").append(port).append("/Ajax");
+            sb.append(getURLPrefix()).append(ipAddress).append(":").append(port).append("/Ajax");
         }
 
         return sb.toString();
@@ -138,23 +152,25 @@ public class HttpDataTransfer extends TcpDataTransfer {
         String requestURL = getURLPrefix() + ipAddress + ":" + portNr + "/main.shtm";
         HttpUriRequest httpRequest = new HttpGet(requestURL);
         HttpResponse httpResponse = httpClient.execute(httpRequest);
+        System.out.printf("[DEBUG] %s verify connection status: %s%n", getURLPrefix(), httpResponse.getStatusLine().getStatusCode());
 
         try {
             if (httpResponse.getStatusLine().getStatusCode() != 200) {
-                throw new IOException("connect exception");
+                throw new IOException("Connect exception because of incorrect status code");
             }
         } finally {
             EntityUtils.consume(httpResponse.getEntity());
         }
-
     }
 
     private boolean popSetPasswordPanel() {
-        //TODO
-//        String infoMsg = Language.getString("dialog.getPassword.label.access", "LSC access password: ", this.ipAddress);
-//        LSCPasswordPanel passwordPanel = new LSCPasswordPanel("panel.InputPassword.title", infoMsg, (String)null);
-        String password = null; //passwordPanel.getInputPassword();
-        if (password == null) {
+        Scanner scanner = new Scanner(System.in);
+        System.out.print("Please input LSC access password: ");
+        String password = null;
+        if (scanner.hasNextLine()) {
+            password = scanner.nextLine();
+        }
+        if (password == null || password.trim().isEmpty()) {
             return false;
         } else {
             setPassWord(password);
@@ -193,16 +209,16 @@ public class HttpDataTransfer extends TcpDataTransfer {
     }
 
     private boolean getAuthorization(boolean needClearPassword) throws IOException {
-        if (System.currentTimeMillis() - PW_TIME_STAMP > (long)CACHE_TIME) {
+        if (System.currentTimeMillis() - PW_TIME_STAMP > (long) CACHE_TIME) {
             clearPwCache();
         }
 
         if (!"".equals(user_reference) && !needClearPassword) {
             return true;
         } else if (referenceCacheMap.containsKey(ipAddress)) {
-            user_reference = referenceCacheMap.get(ipAddress).getUserReference();
-            bytesFromPrivateKey1 = referenceCacheMap.get(ipAddress).getPrivateKey1();
-            bytesFromPrivateKey2 = referenceCacheMap.get(ipAddress).getPrivateKey2();
+            user_reference = referenceCacheMap.get(ipAddress).userReference();
+            bytesFromPrivateKey1 = referenceCacheMap.get(ipAddress).privateKey1();
+            bytesFromPrivateKey2 = referenceCacheMap.get(ipAddress).privateKey2();
             return true;
         } else {
             clearLoginInfo();
@@ -330,8 +346,8 @@ public class HttpDataTransfer extends TcpDataTransfer {
     public void setPassWord(String pw) {
         passwordLength = pw.length();
         PW_TIME_STAMP = System.currentTimeMillis();
-        String fake_1 = UUID.randomUUID().toString().trim().replaceAll("-", "").substring(0, 13) + (int)(Math.random() * 10.0);
-        String fake_2 = (int)(Math.random() * 10.0) + UUID.randomUUID().toString().trim().replaceAll("-", "").substring(0, 15 - passwordLength);
+        String fake_1 = UUID.randomUUID().toString().trim().replaceAll("-", "").substring(0, 13) + (int) (Math.random() * 10.0);
+        String fake_2 = (int) (Math.random() * 10.0) + UUID.randomUUID().toString().trim().replaceAll("-", "").substring(0, 15 - passwordLength);
         password = fake_1 + pw + fake_2;
         if (null != pwCacheTimer) {
             pwCacheTimer.cancel();
@@ -417,6 +433,13 @@ public class HttpDataTransfer extends TcpDataTransfer {
         }
     }
 
+    public Hardware getHardware() {
+        if (fRemoteHardware == null || fRemoteHardware instanceof Unknown) {
+            fRemoteHardware = getRemoteHardware();
+        }
+        return fRemoteHardware;
+    }
+
     public DeviceType getDeviceType() {
         try {
             boolean ret = prepareDt();
@@ -433,16 +456,31 @@ public class HttpDataTransfer extends TcpDataTransfer {
         }
     }
 
+    @Override
+    public boolean isTransmissionPossible() {
+        try {
+            Hardware hw = getHardware();
+            if (hw instanceof Unknown) {
+                System.out.println("Unknown hardware id: " + hw.getID());
+                return false;
+            } else {
+                int deviceState = getDeviceState();
+                if (deviceState == TS_RUN || deviceState == TS_PARAM) {
+                    stopLogo();
+                    Thread.sleep(500L);
+                }
+                return true;
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     static {
         try {
-            TrustManager[] wrappedTrustManagers = new TrustManager[] { new X509TrustManager() {
-                public X509Certificate[] getAcceptedIssuers() {
-                    return null;
-                }
-                public void checkClientTrusted(X509Certificate[] certs, String t) {}
-                public void checkServerTrusted(X509Certificate[] certs, String t) {}
-            } };
-            SSLContext sc = SSLContext.getInstance("TLS");
+            TrustManager[] wrappedTrustManagers = createIgnoreExpiredErrorTrustManager();
+            SSLContext sc = SSLContexts.custom()
+                    .loadTrustMaterial(null, (TrustStrategy) (chain, authType) -> true).build();
             sc.init(null, wrappedTrustManagers, null);
             SSLConnectionSocketFactory sslConSocFactory = new SSLConnectionSocketFactory(sc, new NoopHostnameVerifier());
             clientBuilder = HttpClients.custom();
@@ -452,22 +490,43 @@ public class HttpDataTransfer extends TcpDataTransfer {
             RequestConfig requestConfig = RequestConfig.custom().setConnectTimeout(10000).build();
             clientBuilder.setDefaultRequestConfig(requestConfig);
             httpClient = clientBuilder.build();
-        } catch (GeneralSecurityException e) {
+        } catch (GeneralSecurityException | IOException e) {
             e.printStackTrace();
         }
-
     }
 
-    @Getter
-    private static class UserSession {
-        private final String userReference;
-        private final byte[] privateKey1;
-        private final byte[] privateKey2;
-
-        private UserSession(String userReference, byte[] privateKey1, byte[] privateKey2) {
-            this.userReference = userReference;
-            this.privateKey1 = privateKey1;
-            this.privateKey2 = privateKey2;
+    private static TrustManager[] createIgnoreExpiredErrorTrustManager() throws NoSuchAlgorithmException, IOException, KeyStoreException, CertificateException {
+        KeyStore keyStore = null;
+        InputStream inputStream = null;
+        try {
+            keyStore = KeyStore.getInstance(KeyStore.getDefaultType());
+            inputStream = HttpDataTransfer.class.getClassLoader().getResourceAsStream("lr.jks");
+            keyStore.load(inputStream, "CTU_!LOGO~123".toCharArray());
+            if (LogoPresetter.Config.debug) {
+                System.out.println("[DEBUG] Root Key Store loaded");
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        } finally {
+            try {
+                if (inputStream != null) {
+                    inputStream.close();
+                }
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
         }
+
+        TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        tmf.init(keyStore);
+        TrustManager[] trustManagers = tmf.getTrustManagers();
+        trustManagers[0] = new IgnoreExpirationTrustManager((X509TrustManager) trustManagers[0]);
+        if (LogoPresetter.Config.debug) {
+            System.out.println("[DEBUG] Trust Manager created");
+        }
+        return trustManagers;
+    }
+
+    private record UserSession(String userReference, byte[] privateKey1, byte[] privateKey2) {
     }
 }

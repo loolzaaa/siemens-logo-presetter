@@ -19,18 +19,21 @@ public class TcpDataTransfer extends DataTransfer {
     public static final int DEFAULT_PORT = 10005;
     private InetAddress fCurrentAddress;
 
-    public static DataTransfer openConnection(String ipAddress, int portNr) throws IOException {
+    public static DataTransfer openConnection(String ipAddress, int portNr, String customHost) throws IOException {
         int dstPort = portNr <= 0 ? DEFAULT_PORT : portNr;
         InetAddress destinationIP = InetAddress.getByName(ipAddress);
-        return new TcpDataTransfer(destinationIP, dstPort);
+        return new TcpDataTransfer(destinationIP, dstPort, customHost);
     }
 
     protected TcpDataTransfer() {
     }
 
-    protected TcpDataTransfer(InetAddress destinationIP, int socketNr) throws IOException {
+    protected TcpDataTransfer(InetAddress destinationIP, int socketNr, String customHost) throws IOException {
         this.fCurrentAddress = destinationIP;
         this.fSocket = new Socket();
+        if (customHost != null) {
+            this.fSocket.bind(new InetSocketAddress(customHost, 0));
+        }
         this.fSocket.connect(new InetSocketAddress(destinationIP, socketNr), 6000);
         this.fSocket.setTcpNoDelay(false);
         this.fSocket.setSoTimeout(TCP_SOTIMEOUT);
@@ -71,8 +74,9 @@ public class TcpDataTransfer extends DataTransfer {
         reConnect();
     }
 
+    @Override
     public Hardware getHardware() {
-        if (fRemoteHardware == null || fRemoteHardware instanceof Unknown) {
+        if (fRemoteHardware == null) {
             fRemoteHardware = getRemoteHardware();
         }
         return fRemoteHardware;
@@ -104,6 +108,7 @@ public class TcpDataTransfer extends DataTransfer {
         }
     }
 
+    @Override
     public boolean isTransmissionPossible() {
         try {
             Hardware hw = getHardware();
@@ -112,20 +117,11 @@ public class TcpDataTransfer extends DataTransfer {
                 return false;
             } else {
                 int deviceState = getDeviceState();
-                if (deviceState != TS_RUN && deviceState != TS_PARAM) {
-                    return true;
-                } else {
-                    //TODO:
-                    int rv = 0; //JOptionPane.showConfirmDialog(component, Language.getString("error.com.deviceInRun", "Change to STOP?"), Language.getString("hardware.family.name", "Device"), 0);
-                    if (rv == 0) {
-                        rebuildConnection();
-                        stopLogo();
-                        Thread.sleep(500L);
-                        return true;
-                    } else {
-                        return false;
-                    }
+                if (deviceState == TS_RUN || deviceState == TS_PARAM) {
+                    rebuildConnection();
+                    stopLogo();
                 }
+                return true;
             }
         } catch (Exception e) {
             return false;
@@ -134,11 +130,8 @@ public class TcpDataTransfer extends DataTransfer {
 
     public int getDeviceState() throws IOException {
         LogoRequest req = new LogoRequest.Builder("CheckState").syncCallFlg(1).needReturnFlg(1).requestFlg(1).build();
-
-        byte[] responseBytes;
         writeBytes(req.getRequestByte());
-        responseBytes = readBytes();
-
+        byte[] responseBytes = readBytes();
         return responseBytes[16] & 255;
     }
 
@@ -147,7 +140,7 @@ public class TcpDataTransfer extends DataTransfer {
         writeBytes(req.getRequestByte());
         LogoResponse resp = new LogoResponse(readBytes(), true);
         if (resp.getLength() == 16) {
-            System.out.println(resp.getResult());
+            System.out.println("Switch LOGO mode result code: " + resp.getResult());
         }
     }
 

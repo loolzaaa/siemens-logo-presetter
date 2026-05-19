@@ -9,6 +9,9 @@ import java.io.OutputStream;
 
 public abstract class DataTransfer {
 
+    public static final String HTTP_INTERFACE = "HttpType";
+    public static final String SOCKETLOGO8_INTERFACE = "SocketLogo8";
+
     public static final int TS_RUN = 1;
     public static final int TS_STOP = 2;
     public static final int TS_EDITING = 3;
